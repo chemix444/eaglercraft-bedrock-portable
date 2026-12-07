@@ -8,9 +8,7 @@
     "start": "electron .",
     "smoke": "electron . --smoke-test",
     "update:filters": "node scripts/fetch-adblocker.js",
-    "build:dir": "electron-builder --win dir",
-    "build:portable": "electron-builder --win portable",
-    "build": "electron-builder --win dir portable"
+    "build": "electron-builder --win dir"
   },
   "build": {
     "appId": "com.eaglercraft.bedrock.portable",
@@ -37,19 +35,8 @@
           "arch": [
             "x64"
           ]
-        },
-        {
-          "target": "portable",
-          "arch": [
-            "x64"
-          ]
         }
       ]
-    },
-    "portable": {
-      "artifactName": "Eaglercraft-Bedrock-Portable.exe",
-      "requestExecutionLevel": "user",
-      "unpackDirName": "EaglercraftBedrockPortable"
     }
   },
   "devDependencies": {

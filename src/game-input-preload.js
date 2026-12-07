@@ -114,49 +114,6 @@
     document.addEventListener('pointerlockchange', () => {
       if (document.pointerLockElement) lockKeyboard();
     });
-
-    // Fatal Minecraft / WASM / WebGL crash detection
-    const fatalErrorPattern =
-      /WebAssembly\.RuntimeError|out of memory|cannot enlarge memory|memory access out of bounds|unreachable executed|wasm.*abort|RangeError.*WebAssembly\.Memory/i;
-
-    window.addEventListener('error', (event) => {
-      const msg = (event && event.message) || (event && event.error && event.error.message) || '';
-      if (fatalErrorPattern.test(String(msg))) {
-        console.error('__EAGLER_GAME_CRASH__:wasm:' + String(msg).slice(0, 200));
-      }
-    });
-
-    window.addEventListener('unhandledrejection', (event) => {
-      const reason = event && event.reason;
-      const msg =
-        (reason && typeof reason === 'object' && reason.message) ||
-        (reason !== undefined ? String(reason) : '');
-      if (fatalErrorPattern.test(String(msg))) {
-        console.error('__EAGLER_GAME_CRASH__:wasm:' + String(msg).slice(0, 200));
-      }
-    });
-
-    let webglLostTimer = null;
-    window.addEventListener(
-      'webglcontextlost',
-      () => {
-        if (webglLostTimer !== null) clearTimeout(webglLostTimer);
-        webglLostTimer = setTimeout(() => {
-          console.error('__EAGLER_GAME_CRASH__:webgl');
-        }, 2500);
-      },
-      true
-    );
-    window.addEventListener(
-      'webglcontextrestored',
-      () => {
-        if (webglLostTimer !== null) {
-          clearTimeout(webglLostTimer);
-          webglLostTimer = null;
-        }
-      },
-      true
-    );
   } catch {
     // Non-fatal guard setup failure
   }

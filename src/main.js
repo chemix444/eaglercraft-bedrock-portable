@@ -37,9 +37,7 @@ const ICON_PATH = path.resolve(__dirname, '..', 'assets', 'icon.png');
 // Portable userData / sessionData path (MUST run before app.whenReady)
 // ---------------------------------------------------------------------------
 function resolvePortableDataDir() {
-  const baseDir =
-    process.env.PORTABLE_EXECUTABLE_DIR ||
-    (app.isPackaged ? path.dirname(process.execPath) : path.resolve(__dirname, '..'));
+  const baseDir = app.isPackaged ? path.dirname(process.execPath) : path.resolve(__dirname, '..');
   const candidate = path.join(baseDir, 'EaglercraftData');
   try {
     fs.mkdirSync(candidate, { recursive: true });
@@ -63,7 +61,6 @@ app.setPath('sessionData', userDataDir);
 // ---------------------------------------------------------------------------
 let mainWindow = null;
 let powerSaveId = null;
-let isClosingOnCrash = false;
 
 if (!isTestRun) {
   const gotLock = app.requestSingleInstanceLock();
@@ -187,56 +184,6 @@ function getAppMemorySummary() {
     totalPrivateMB: Math.round(totalPrivateKB / 1024),
     byTypeMB: byType
   };
-}
-
-// ---------------------------------------------------------------------------
-// Crash handling: close entire window if Minecraft / renderer / GPU crashes
-// ---------------------------------------------------------------------------
-function shouldCloseOnCrashReason(reason) {
-  return Boolean(reason && reason !== 'clean-exit');
-}
-
-function closeAppOnCrash(source, detail) {
-  if (isTestRun || isClosingOnCrash) return;
-  isClosingOnCrash = true;
-
-  if (powerSaveId !== null && powerSaveBlocker.isStarted(powerSaveId)) {
-    try {
-      powerSaveBlocker.stop(powerSaveId);
-    } catch {
-      // Ignore powerSaveBlocker cleanup errors during crash exit
-    }
-    powerSaveId = null;
-  }
-
-  for (const win of BrowserWindow.getAllWindows()) {
-    try {
-      if (!win.isDestroyed()) {
-        win.destroy();
-      }
-    } catch {
-      // Ignore destroy errors
-    }
-  }
-
-  console.error(`[crash-exit] ${source}: ${detail}`);
-  app.exit(1);
-}
-
-if (!isTestRun) {
-  app.on('render-process-gone', (_event, _webContents, details) => {
-    const reason = details && details.reason;
-    if (shouldCloseOnCrashReason(reason)) {
-      closeAppOnCrash('render-process-gone', reason);
-    }
-  });
-
-  app.on('child-process-gone', (_event, details) => {
-    if (!details) return;
-    if ((details.type === 'GPU' || details.type === 'Tab') && shouldCloseOnCrashReason(details.reason)) {
-      closeAppOnCrash('child-process-gone:' + details.type, details.reason);
-    }
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -428,20 +375,6 @@ function applyGameWindowProtections(win) {
       cmd === 'browser-search'
     ) {
       event.preventDefault();
-    }
-  });
-
-  win.webContents.on('console-message', (event) => {
-    const msg = event && typeof event.message === 'string' ? event.message : '';
-    if (msg.startsWith('__EAGLER_GAME_CRASH__:')) {
-      closeAppOnCrash('in-page', msg);
-    }
-  });
-
-  win.webContents.on('render-process-gone', (_event, details) => {
-    const reason = details && details.reason;
-    if (shouldCloseOnCrashReason(reason)) {
-      closeAppOnCrash('window-render-process-gone', reason);
     }
   });
 
@@ -812,12 +745,6 @@ app.whenReady().then(async () => {
           discordAuthBlocked: isSignInUrl('https://eaglercraft.com/api/auth/discord'),
           playAllowed: !isSignInUrl('https://eaglercraft.com/play?version=bedrock')
         };
-        const crashPolicyCheck = {
-          crashedCloses: shouldCloseOnCrashReason('crashed'),
-          oomCloses: shouldCloseOnCrashReason('oom'),
-          killedCloses: shouldCloseOnCrashReason('killed'),
-          cleanExitIgnored: !shouldCloseOnCrashReason('clean-exit')
-        };
         const inputGuardCheck = await mainWindow.webContents.executeJavaScript(`(() => {
           let f5SawUnhandledInGame = false;
           const f5Listener = (e) => { f5SawUnhandledInGame = (e.defaultPrevented === false); };
@@ -897,7 +824,6 @@ app.whenReady().then(async () => {
           blobOriginCheck,
           permissionChecks,
           signInDisabledCheck,
-          crashPolicyCheck,
           inputGuardCheck,
           title,
           url,
