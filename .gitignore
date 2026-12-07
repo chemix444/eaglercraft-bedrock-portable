@@ -1,0 +1,10 @@
+node_modules/
+dist/
+EaglercraftData/
+*.log
+smoke-out.json
+smoke-err.txt
+launch-out.json
+launch-err.txt
+.DS_Store
+Thumbs.db

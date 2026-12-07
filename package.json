@@ -1,0 +1,62 @@
+{
+  "name": "eaglercraft-bedrock-portable",
+  "productName": "Eaglercraft Bedrock",
+  "version": "1.0.0",
+  "description": "Portable no-elevation Electron wrapper for Eaglercraft Bedrock Edition",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "smoke": "electron . --smoke-test",
+    "update:filters": "node scripts/fetch-adblocker.js",
+    "build:dir": "electron-builder --win dir",
+    "build:portable": "electron-builder --win portable",
+    "build": "electron-builder --win dir portable"
+  },
+  "build": {
+    "appId": "com.eaglercraft.bedrock.portable",
+    "productName": "Eaglercraft Bedrock",
+    "asar": true,
+    "asarUnpack": [
+      "node_modules/@ghostery/adblocker-electron-preload/**",
+      "src/game-input-preload.js"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "win": {
+      "requestedExecutionLevel": "asInvoker",
+      "signAndEditExecutable": false,
+      "target": [
+        {
+          "target": "dir",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Eaglercraft-Bedrock-Portable.exe",
+      "requestExecutionLevel": "user",
+      "unpackDirName": "EaglercraftBedrockPortable"
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "dependencies": {
+    "@ghostery/adblocker-electron": "^2.20.3"
+  }
+}
