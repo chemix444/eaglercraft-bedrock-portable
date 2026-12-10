@@ -144,6 +144,27 @@ function isGameDomain(urlStr) {
   );
 }
 
+const MS_AUTH_DOMAINS = [
+  'microsoft.com',
+  'live.com',
+  'microsoftonline.com',
+  'xbox.com',
+  'xboxlive.com',
+  'msauth.net',
+  'msftauth.net',
+  'msauthimages.net',
+  'msftauthimages.net',
+  'aka.ms',
+  'minecraft.net',
+  'minecraftservices.com'
+];
+
+function isMicrosoftAuthDomain(urlStr) {
+  const host = getHostname(urlStr);
+  if (!host) return false;
+  return MS_AUTH_DOMAINS.some((d) => matchesDomain(host, d));
+}
+
 function isSignInUrl(urlStr) {
   if (!urlStr || typeof urlStr !== 'string') return false;
   try {
@@ -469,38 +490,80 @@ function createMainWindow() {
     installViewportFillWatcher();
   });
 
+  function attachChildWindowHandlers(childWin, initialUrl) {
+    if (!childWin || childWin.isDestroyed()) return;
+    const childUrl = initialUrl || childWin.webContents.getURL() || '';
+
+    if (isMicrosoftAuthDomain(childUrl)) {
+      childWin.setMenuBarVisibility(false);
+    } else {
+      applyGameWindowProtections(childWin);
+    }
+
+    childWin.webContents.setWindowOpenHandler(createWindowOpenHandler(childWin));
+    childWin.webContents.on('did-create-window', (nestedWin, details) => {
+      attachChildWindowHandlers(nestedWin, details && details.url);
+    });
+  }
+
+  function createWindowOpenHandler(parentWin) {
+    return (details) => {
+      if (isSignInUrl(details.url)) {
+        return { action: 'deny' };
+      }
+
+      if (isMicrosoftAuthDomain(details.url)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            parent: parentWin || mainWindow,
+            width: 540,
+            height: 740,
+            center: true,
+            fullscreen: false,
+            autoHideMenuBar: true,
+            backgroundColor: '#0f0f11',
+            title: 'Microsoft Sign-In',
+            icon: ICON_PATH,
+            webPreferences: {
+              contextIsolation: true,
+              nodeIntegration: false,
+              sandbox: true
+            }
+          }
+        };
+      }
+
+      if (isGameDomain(details.url)) {
+        return {
+          action: 'allow',
+          overrideBrowserWindowOptions: {
+            autoHideMenuBar: true,
+            backgroundColor: '#0f0f11',
+            icon: ICON_PATH,
+            webPreferences: {
+              contextIsolation: true,
+              nodeIntegration: false,
+              sandbox: true,
+              backgroundThrottling: false,
+              webgl: true
+            }
+          }
+        };
+      }
+
+      shell.openExternal(details.url).catch(() => {});
+      return { action: 'deny' };
+    };
+  }
+
   applyGameWindowProtections(mainWindow);
 
-  mainWindow.webContents.on('did-create-window', (childWin) => {
-    applyGameWindowProtections(childWin);
+  mainWindow.webContents.on('did-create-window', (childWin, details) => {
+    attachChildWindowHandlers(childWin, details && details.url);
   });
 
-  mainWindow.webContents.setWindowOpenHandler((details) => {
-    if (isSignInUrl(details.url)) {
-      return { action: 'deny' };
-    }
-
-    if (isGameDomain(details.url)) {
-      return {
-        action: 'allow',
-        overrideBrowserWindowOptions: {
-          autoHideMenuBar: true,
-          backgroundColor: '#0f0f11',
-          icon: ICON_PATH,
-          webPreferences: {
-            contextIsolation: true,
-            nodeIntegration: false,
-            sandbox: true,
-            backgroundThrottling: false,
-            webgl: true
-          }
-        }
-      };
-    }
-
-    shell.openExternal(details.url).catch(() => {});
-    return { action: 'deny' };
-  });
+  mainWindow.webContents.setWindowOpenHandler(createWindowOpenHandler(mainWindow));
 
   mainWindow.on('closed', () => {
     if (powerSaveId !== null && powerSaveBlocker.isStarted(powerSaveId)) {
@@ -558,7 +621,8 @@ async function initAdBlocker(targetSession) {
         !reqUrl ||
         reqUrl.startsWith('blob:') ||
         reqUrl.startsWith('data:') ||
-        isGameDomain(reqUrl)
+        isGameDomain(reqUrl) ||
+        isMicrosoftAuthDomain(reqUrl)
       ) {
         callback({});
         return;
@@ -648,14 +712,25 @@ app.whenReady().then(async () => {
     'fileSystem'
   ]);
 
-  const isTrustedGamePermissionContext = (webContents, requestingOrigin, details, permission) => {
-    if (!allowedGamePermissions.has(permission)) return false;
+  const allowedMicrosoftAuthPermissions = new Set([
+    'clipboard-read',
+    'clipboard-sanitized-write',
+    'storage-access',
+    'top-level-storage-access'
+  ]);
 
+  const isTrustedGamePermissionContext = (webContents, requestingOrigin, details, permission) => {
     const explicitUrl =
       requestingOrigin ||
       (details && details.securityOrigin) ||
       (details && details.requestingUrl) ||
       '';
+
+    if (explicitUrl && isMicrosoftAuthDomain(explicitUrl)) {
+      return allowedMicrosoftAuthPermissions.has(permission);
+    }
+
+    if (!allowedGamePermissions.has(permission)) return false;
 
     if (explicitUrl) {
       if (isGameDomain(explicitUrl)) {
@@ -745,6 +820,17 @@ app.whenReady().then(async () => {
           discordAuthBlocked: isSignInUrl('https://eaglercraft.com/api/auth/discord'),
           playAllowed: !isSignInUrl('https://eaglercraft.com/play?version=bedrock')
         };
+        const msAuthCheck = {
+          liveLoginAllowed: isMicrosoftAuthDomain('https://login.live.com/oauth20_authorize.srf'),
+          msLinkAllowed: isMicrosoftAuthDomain('https://www.microsoft.com/link'),
+          entraAllowed: isMicrosoftAuthDomain('https://login.microsoftonline.com/consumers/oauth2/v2.0/authorize'),
+          xboxAllowed: isMicrosoftAuthDomain('https://sisu.xboxlive.com/connect/XboxLive/'),
+          akaMsAllowed: isMicrosoftAuthDomain('https://aka.ms/remoteconnect'),
+          eaglerLoginNotMs: !isMicrosoftAuthDomain('https://eaglercraft.com/login'),
+          evilNotMs: !isMicrosoftAuthDomain('https://evil.example.com'),
+          liveNotBlockedBySignInRule: !isSignInUrl('https://login.live.com/oauth20_authorize.srf'),
+          msLinkNotBlockedBySignInRule: !isSignInUrl('https://www.microsoft.com/link')
+        };
         const inputGuardCheck = await mainWindow.webContents.executeJavaScript(`(() => {
           let f5SawUnhandledInGame = false;
           const f5Listener = (e) => { f5SawUnhandledInGame = (e.defaultPrevented === false); };
@@ -824,6 +910,7 @@ app.whenReady().then(async () => {
           blobOriginCheck,
           permissionChecks,
           signInDisabledCheck,
+          msAuthCheck,
           inputGuardCheck,
           title,
           url,

@@ -1,7 +1,7 @@
 {
   "name": "eaglercraft-bedrock-portable",
   "productName": "Eaglercraft Bedrock",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Portable no-elevation Electron wrapper for Eaglercraft Bedrock Edition",
   "main": "src/main.js",
   "scripts": {

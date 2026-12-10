@@ -2,8 +2,26 @@
 
 (() => {
   try {
+    const msAuthDomains = [
+      'microsoft.com',
+      'live.com',
+      'microsoftonline.com',
+      'xbox.com',
+      'xboxlive.com',
+      'msauth.net',
+      'msftauth.net',
+      'msauthimages.net',
+      'msftauthimages.net',
+      'aka.ms',
+      'minecraft.net',
+      'minecraftservices.com'
+    ];
+    const h = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
+    if (h && msAuthDomains.some((d) => h === d || h.endsWith('.' + d))) {
+      return;
+    }
+
     try {
-      const h = (window.location && window.location.hostname ? window.location.hostname : '').toLowerCase();
       if (h === 'eaglercraft.com' || h.endsWith('.eaglercraft.com')) {
         window.sessionStorage.setItem('eagler_save_prompt_shown', '1');
       }
